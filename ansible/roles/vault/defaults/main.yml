@@ -1,0 +1,4 @@
+---
+vault_namespace: vault
+vault_helm_repo_name: hashicorp
+vault_helm_repo_url: https://helm.releases.hashicorp.com

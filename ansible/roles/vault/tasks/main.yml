@@ -1,0 +1,65 @@
+---
+- name: Check the inputs
+  ansible.builtin.assert:
+    that:
+      - vault_dev_root_token | length > 0
+      - lookup('env', 'RABBITMQ_PASSWORD') | length > 0
+      - lookup('env', 'RABBITMQ_USER') | length > 0
+    fail_msg: "Load .env first:  set -a; source ../.env; set +a   (VAULT_DEV_ROOT_TOKEN, RABBITMQ_USER, RABBITMQ_PASSWORD)"
+    quiet: true
+
+- name: Add the HashiCorp Helm repository
+  kubernetes.core.helm_repository:
+    name: "{{ vault_helm_repo_name }}"
+    repo_url: "{{ vault_helm_repo_url }}"
+
+- name: Install Vault in dev mode (in-memory, auto-unsealed - for the demo only)
+  kubernetes.core.helm:
+    release_name: vault
+    chart_ref: "{{ vault_helm_repo_name }}/vault"
+    release_namespace: "{{ vault_namespace }}"
+    create_namespace: true
+    wait: true
+    wait_timeout: 5m
+    values:
+      injector:
+        enabled: false
+      ui:
+        enabled: true
+      server:
+        dev:
+          enabled: true
+          devRootToken: "{{ vault_dev_root_token }}"
+        service:
+          type: NodePort
+          nodePort: "{{ vault_nodeport }}"
+        resources:
+          requests: { cpu: 50m, memory: 128Mi }
+          limits:   { memory: 256Mi }
+  no_log: true
+
+- name: Wait until the Vault API answers
+  ansible.builtin.uri:
+    url: "{{ vault_addr }}/v1/sys/health"
+    status_code: 200
+  register: vault_health
+  until: vault_health.status == 200
+  retries: 20
+  delay: 5
+
+- name: Store the project secrets in Vault (secret/emergency)
+  community.hashi_vault.vault_kv2_write:
+    url: "{{ vault_addr }}"
+    token: "{{ vault_dev_root_token }}"
+    engine_mount_point: "{{ vault_kv_mount }}"
+    path: "{{ vault_kv_path }}"
+    data:
+      rabbitmq_user: "{{ lookup('env', 'RABBITMQ_USER') }}"
+      rabbitmq_password: "{{ lookup('env', 'RABBITMQ_PASSWORD') }}"
+  no_log: true
+
+- name: Where to look
+  ansible.builtin.debug:
+    msg:
+      - "Vault UI: {{ vault_addr }}  (sign in with method 'Token' and your VAULT_DEV_ROOT_TOKEN)"
+      - "Secrets are at  secret/emergency . Now run the other playbooks with  -e use_vault=true"

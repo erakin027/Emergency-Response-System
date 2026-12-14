@@ -1,0 +1,11 @@
+---
+# Installs HashiCorp Vault (dev mode) in the cluster and loads the project secrets into it.
+#   cd ansible
+#   set -a; source ../.env; set +a
+#   ansible-playbook playbooks/vault.yml
+# Afterwards run the other playbooks with  -e use_vault=true  to read secrets from Vault.
+- name: Deploy Vault and seed the secrets
+  hosts: localhost
+  gather_facts: false
+  roles:
+    - vault

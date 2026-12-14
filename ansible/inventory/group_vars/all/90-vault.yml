@@ -1,0 +1,18 @@
+---
+# Loaded LAST (90-), so the definitions below override the env-var versions in 10-cluster.yml
+# whenever you run a playbook with  -e use_vault=true
+use_vault: false
+
+vault_nodeport: 30820
+vault_dev_root_token: "{{ lookup('env', 'VAULT_DEV_ROOT_TOKEN') }}"
+vault_addr: "{{ lookup('env', 'VAULT_ADDR') | default('http://' ~ lookup('pipe', 'minikube ip') ~ ':' ~ vault_nodeport, true) }}"
+vault_kv_mount: secret
+vault_kv_path: emergency
+
+# The whole secret, read live from Vault each time it is used
+vault_secret: >-
+  {{ (lookup('community.hashi_vault.vault_kv2_get', vault_kv_path,
+             engine_mount_point=vault_kv_mount, url=vault_addr, token=vault_dev_root_token)).secret }}
+
+rabbitmq_user: "{{ vault_secret.rabbitmq_user if (use_vault | bool) else lookup('env', 'RABBITMQ_USER') }}"
+rabbitmq_password: "{{ vault_secret.rabbitmq_password if (use_vault | bool) else lookup('env', 'RABBITMQ_PASSWORD') }}"
