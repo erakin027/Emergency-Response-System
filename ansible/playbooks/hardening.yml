@@ -1,0 +1,8 @@
+---
+# Applies quota/limits, network policies and the least-privilege Jenkins service account.
+# Run by a human (needs cluster-admin).   cd ansible && ansible-playbook playbooks/hardening.yml
+- name: Harden the cluster
+  hosts: localhost
+  gather_facts: false
+  roles:
+    - k8s_hardening

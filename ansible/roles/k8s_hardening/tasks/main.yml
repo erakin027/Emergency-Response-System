@@ -1,0 +1,29 @@
+---
+- name: Apply limits, quota, network policies and RBAC
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - apply
+      - -f
+      - "{{ repo_root }}/kubernetes/security/{{ item }}"
+  loop:
+    - 00-limits-and-quota.yaml
+    - 10-network-policies.yaml
+    - 20-jenkins-deployer-rbac.yaml
+  register: sec_apply
+  changed_when: "'created' in sec_apply.stdout or 'configured' in sec_apply.stdout"
+
+- name: Inspect networking DaemonSets
+  ansible.builtin.command: kubectl -n kube-system get daemonsets -o json
+  register: cni_check
+  changed_when: false
+
+- name: Report whether a recognized policy-capable plugin was detected
+  vars:
+    cni_names: "{{ (cni_check.stdout | from_json)['items'] | map(attribute='metadata.name') | list }}"
+    policy_plugins: "{{ cni_names | select('search', 'calico|cilium') | list }}"
+  ansible.builtin.debug:
+    msg: >-
+      {{ 'Detected ' ~ (policy_plugins | join(', ')) ~ '. Verify enforcement with allowed and blocked connectivity tests.'
+         if policy_plugins | length > 0 else
+         'WARNING: no Calico/Cilium DaemonSet detected. NetworkPolicy enforcement is unverified; kindnet does not enforce these policies. Plan a networking migration before claiming isolation. Do not delete a data-bearing cluster without a recovery plan.' }}
