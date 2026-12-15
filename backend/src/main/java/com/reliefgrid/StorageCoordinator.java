@@ -430,13 +430,13 @@ public class StorageCoordinator {
     }).into(new ArrayList<>());
   }
 
-  @Scheduled(fixedDelayString = "#{${app.heartbeat-timeout-seconds:15} * 1000}")
+  @Scheduled(fixedDelayString = "${app.heartbeat-timeout-ms:5000}")
   public void publishServiceHeartbeat() {
-    try {
-      heartbeatNode(nodeId, null, properties.role());
-    } catch (RuntimeException error) {
-      log.warn("Heartbeat write failed for {}; it will retry", nodeId, error);
-    }
+      try {
+          heartbeatNode(nodeId, null, properties.role());
+      } catch (RuntimeException error) {
+          log.warn("Heartbeat write failed for {}; it will retry", nodeId, error);
+      }
   }
 
   @Scheduled(fixedDelay = 1000)

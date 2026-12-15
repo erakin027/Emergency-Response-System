@@ -1,0 +1,46 @@
+---
+- name: Check the database password is set
+  ansible.builtin.assert:
+    that: sonar_db_password | length > 0
+    fail_msg: "SONAR_DB_PASSWORD is empty. Load .env first:  set -a; source ../.env; set +a"
+    quiet: true
+
+- name: Create the SonarQube folder
+  ansible.builtin.file:
+    path: "{{ sonar_dir }}"
+    state: directory
+    mode: "0750"
+
+- name: Write the compose file
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ sonar_dir }}/docker-compose.yml"
+    mode: "0644"
+
+- name: Write the secret env file (root-only)
+  ansible.builtin.copy:
+    content: "SONAR_DB_PASSWORD={{ sonar_db_password }}\n"
+    dest: "{{ sonar_dir }}/.env"
+    mode: "0600"
+  no_log: true
+
+- name: Start SonarQube
+  ansible.builtin.command: docker compose up -d
+  args:
+    chdir: "{{ sonar_dir }}"
+  changed_when: true
+
+- name: Wait until SonarQube reports UP (first start takes 1-3 minutes)
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ sonar_port }}/api/system/status"
+    return_content: true
+  register: sonar_status
+  until: sonar_status.status == 200 and '"status":"UP"' in (sonar_status.content | replace(' ', ''))
+  retries: 40
+  delay: 10
+
+- name: Next steps
+  ansible.builtin.debug:
+    msg:
+      - "SonarQube: http://localhost:{{ sonar_port }}   (first login admin / admin - you will be forced to change it)"
+      - "Then create a token and store it in Jenkins as credential 'sonar-token' (see the PDF)."

@@ -30,7 +30,7 @@ aside {
   margin-bottom: 65px;
 }
 .brand strong {
-  font-family: "Space Grotesk";
+  font-family: "Space Grotesk", sans-serif;
   font-size: 18px;
   display: block;
   color: white;
@@ -97,7 +97,7 @@ header {
 }
 h1,
 h2 {
-  font-family: "Space Grotesk";
+  font-family: "Space Grotesk", sans-serif;
   margin: 0;
   color: #142a2a;
 }
@@ -117,7 +117,7 @@ h1 {
   border: 0;
   border-radius: 6px;
   padding: 12px 17px;
-  font: 600 13px "DM Sans";
+  font: 600 13px "DM Sans", sans-serif;;
   cursor: pointer;
 }
 .refresh {
@@ -171,7 +171,7 @@ h1 {
 }
 .metric b {
   display: block;
-  font: 700 29px "Space Grotesk";
+  font: 700 29px "Space Grotesk", sans-serif;
   margin: 8px 0;
 }
 .content-grid {
@@ -266,7 +266,7 @@ td small {
   font-size: 13px;
 }
 .resource-total b {
-  font: 700 35px "Space Grotesk";
+  font: 700 35px "Space Grotesk", sans-serif;
   display: block;
 }
 .resource-total span {
@@ -360,7 +360,7 @@ select:focus {
   font-weight: bold;
 }
 .shard > b {
-  font: 700 42px "Space Grotesk";
+  font: 700 42px "Space Grotesk", sans-serif;
   display: block;
   margin-top: 30px;
 }

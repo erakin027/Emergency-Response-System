@@ -1,4 +1,3 @@
-# API Deployment
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -15,47 +14,54 @@ spec:
         app: api
     spec:
       containers:
-        - name: api
-          image: emergency-api:latest
-          imagePullPolicy: IfNotPresent
-          ports:
-            - containerPort: 8000
-          envFrom:
-            - configMapRef:
-                name: emergency-config
-            - secretRef:
-                name: emergency-secrets
-          startupProbe:
-            httpGet:
-              path: /health
-              port: 8000
-            periodSeconds: 10
-            failureThreshold: 30
-          readinessProbe:
-            httpGet:
-              path: /health/ready
-              port: 8000
-            initialDelaySeconds: 10
-            periodSeconds: 3
-            timeoutSeconds: 3
-            failureThreshold: 3
-          livenessProbe:
-            httpGet:
-              path: /health
-              port: 8000
-            initialDelaySeconds: 20
-            periodSeconds: 3
-            timeoutSeconds: 3
-            failureThreshold: 3
-          resources:
-            requests:
-              cpu: 100m
-              memory: 128Mi
-            limits:
-              cpu: 500m
-              memory: 512Mi
+      - name: api
+        image: emergency-api:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8000
+        envFrom:
+        - configMapRef:
+            name: emergency-config
+        - secretRef:
+            name: emergency-secrets
+        startupProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          periodSeconds: 10
+          failureThreshold: 30
+        readinessProbe:
+          httpGet:
+            path: /health/ready
+            port: 8000
+          initialDelaySeconds: 10
+          periodSeconds: 3
+          timeoutSeconds: 3
+          failureThreshold: 3
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 20
+          periodSeconds: 3
+          timeoutSeconds: 3
+          failureThreshold: 3
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        securityContext:
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: tmp
+        emptyDir: {}
 ---
-# API Service
 apiVersion: v1
 kind: Service
 metadata:
@@ -65,11 +71,9 @@ spec:
   selector:
     app: api
   ports:
-    - port: 8000
-      targetPort: 8000
-
+  - port: 8000
+    targetPort: 8000
 ---
-# Matching Worker Deployment
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -86,49 +90,50 @@ spec:
         app: matching-worker
     spec:
       containers:
-        - name: worker
-          image: emergency-api:latest
-          imagePullPolicy: IfNotPresent
-          args:
-            - "--app.role=worker"
-          ports:
-            - containerPort: 8000
-          envFrom:
-            - configMapRef:
-                name: emergency-config
-            - secretRef:
-                name: emergency-secrets
-          startupProbe:
-            httpGet:
-              path: /health
-              port: 8000
-            periodSeconds: 10
-            failureThreshold: 30
-          readinessProbe:
-            httpGet:
-              path: /health/ready
-              port: 8000
-            periodSeconds: 3
-            timeoutSeconds: 3
-            failureThreshold: 3
-          livenessProbe:
-            httpGet:
-              path: /health/live
-              port: 8000
-            periodSeconds: 3
-            timeoutSeconds: 3
-            failureThreshold: 3
-          resources:
-            requests:
-              cpu: 100m
-              memory: 128Mi
-            limits:
-              cpu: 500m
-              memory: 512Mi
-          # env:
-          #   - name: MONGO_SHARD0_URI
-          #     value: "mongodb://mongo-rs0-0.mongo-rs0:27017,mongo-rs0-1.mongo-rs0:27017,mongo-rs0-2.mongo-rs0:27017/?replicaSet=rs0"
-          #   - name: MONGO_SHARD1_URI
-          #     value: "mongodb://mongo-rs1-0.mongo-rs1:27017,mongo-rs1-1.mongo-rs1:27017,mongo-rs1-2.mongo-rs1:27017/?replicaSet=rs1"
-          #   - name: MONGO_SHARD2_URI
-          #     value: "mongodb://mongo-rs2-0.mongo-rs2:27017,mongo-rs2-1.mongo-rs2:27017,mongo-rs2-2.mongo-rs2:27017/?replicaSet=rs2"
+      - name: worker
+        image: emergency-api:latest
+        imagePullPolicy: IfNotPresent
+        args:
+        - --app.role=worker
+        ports:
+        - containerPort: 8000
+        envFrom:
+        - configMapRef:
+            name: emergency-config
+        - secretRef:
+            name: emergency-secrets
+        startupProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          periodSeconds: 10
+          failureThreshold: 30
+        readinessProbe:
+          httpGet:
+            path: /health/ready
+            port: 8000
+          periodSeconds: 3
+          timeoutSeconds: 3
+          failureThreshold: 3
+        livenessProbe:
+          httpGet:
+            path: /health/live
+            port: 8000
+          periodSeconds: 3
+          timeoutSeconds: 3
+          failureThreshold: 3
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        securityContext:
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: tmp
+        emptyDir: {}

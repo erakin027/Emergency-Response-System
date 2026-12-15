@@ -1,0 +1,2 @@
+---
+sonar_db_password: "{{ lookup('env', 'SONAR_DB_PASSWORD') }}"

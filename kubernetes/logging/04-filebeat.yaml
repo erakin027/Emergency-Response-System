@@ -1,5 +1,3 @@
-# Filebeat runs on every node, tails the log files of the containers in the "emergency"
-# namespace and forwards the lines to Logstash. No change to the application is needed.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -11,21 +9,33 @@ kind: ClusterRole
 metadata:
   name: filebeat
 rules:
-  - apiGroups: [""]
-    resources: ["namespaces", "pods", "nodes"]
-    verbs: ["get", "list", "watch"]
-  - apiGroups: ["apps"]
-    resources: ["replicasets"]
-    verbs: ["get", "list", "watch"]
+- apiGroups:
+  - ''
+  resources:
+  - namespaces
+  - pods
+  - nodes
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - apps
+  resources:
+  - replicasets
+  verbs:
+  - get
+  - list
+  - watch
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
   name: filebeat
 subjects:
-  - kind: ServiceAccount
-    name: filebeat
-    namespace: logging
+- kind: ServiceAccount
+  name: filebeat
+  namespace: logging
 roleRef:
   kind: ClusterRole
   name: filebeat
@@ -37,36 +47,17 @@ metadata:
   name: filebeat-config
   namespace: logging
 data:
-  filebeat.yml: |
-    filebeat.inputs:
-      - type: filestream
-        id: emergency-container-logs
-        paths:
-          - /var/log/containers/*_emergency_*.log     # <pod>_<namespace>_<container>-<id>.log
-        parsers:
-          - container: ~
-          - multiline:                                # glue Java stack traces to their first line
-              type: pattern
-              pattern: '^[[:space:]]+(at|\.{3})[[:space:]]|^Caused by:'
-              negate: false
-              match: after
-        prospector:
-          scanner:
-            symlinks: true
-            fingerprint.enabled: true
-        file_identity.fingerprint: ~
-        processors:
-          - add_kubernetes_metadata:
-              host: ${NODE_NAME}
-              matchers:
-                - logs_path:
-                    logs_path: "/var/log/containers/"
-
-    output.logstash:
-      hosts: ["logstash.logging.svc:5044"]
-
-    logging.level: warning
-    http.enabled: false
+  filebeat.yml: "filebeat.inputs:\n  - type: filestream\n    id: emergency-container-logs\n\
+    \    paths:\n      - /var/log/containers/*_emergency_*.log     # <pod>_<namespace>_<container>-<id>.log\n\
+    \    parsers:\n      - container: ~\n      - multiline:                      \
+    \          # glue Java stack traces to their first line\n          type: pattern\n\
+    \          pattern: '^[[:space:]]+(at|\\.{3})[[:space:]]|^Caused by:'\n      \
+    \    negate: false\n          match: after\n    prospector:\n      scanner:\n\
+    \        symlinks: true\n        fingerprint.enabled: true\n    file_identity.fingerprint:\
+    \ ~\n    processors:\n      - add_kubernetes_metadata:\n          host: ${NODE_NAME}\n\
+    \          matchers:\n            - logs_path:\n                logs_path: \"\
+    /var/log/containers/\"\n\noutput.logstash:\n  hosts: [\"logstash.logging.svc:5044\"\
+    ]\n\nlogging.level: warning\nhttp.enabled: false\n"
 ---
 apiVersion: apps/v1
 kind: DaemonSet
@@ -85,39 +76,55 @@ spec:
       serviceAccountName: filebeat
       terminationGracePeriodSeconds: 30
       containers:
-        - name: filebeat
-          image: docker.elastic.co/beats/filebeat:8.13.4
-          args: ["-c", "/etc/filebeat.yml", "-e"]
-          env:
-            - name: NODE_NAME
-              valueFrom:
-                fieldRef:
-                  fieldPath: spec.nodeName
-          securityContext:
-            runAsUser: 0
-          resources:
-            requests:
-              cpu: 50m
-              memory: 100Mi
-            limits:
-              cpu: 300m
-              memory: 300Mi
-          volumeMounts:
-            - { name: config, mountPath: /etc/filebeat.yml, subPath: filebeat.yml, readOnly: true }
-            - { name: data, mountPath: /usr/share/filebeat/data }
-            - { name: varlog, mountPath: /var/log, readOnly: true }
-            - { name: dockercontainers, mountPath: /var/lib/docker/containers, readOnly: true }
-      volumes:
+      - name: filebeat
+        image: docker.elastic.co/beats/filebeat:8.13.4
+        args:
+        - -c
+        - /etc/filebeat.yml
+        - -e
+        env:
+        - name: NODE_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: spec.nodeName
+        securityContext:
+          runAsUser: 0
+          readOnlyRootFilesystem: true
+        resources:
+          requests:
+            cpu: 50m
+            memory: 100Mi
+          limits:
+            cpu: 300m
+            memory: 300Mi
+        volumeMounts:
         - name: config
-          configMap:
-            name: filebeat-config
+          mountPath: /etc/filebeat.yml
+          subPath: filebeat.yml
+          readOnly: true
         - name: data
-          hostPath:
-            path: /var/lib/filebeat-data
-            type: DirectoryOrCreate
+          mountPath: /usr/share/filebeat/data
         - name: varlog
-          hostPath:
-            path: /var/log
+          mountPath: /var/log
+          readOnly: true
         - name: dockercontainers
-          hostPath:
-            path: /var/lib/docker/containers
+          mountPath: /var/lib/docker/containers
+          readOnly: true
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: config
+        configMap:
+          name: filebeat-config
+      - name: data
+        hostPath:
+          path: /var/lib/filebeat-data
+          type: DirectoryOrCreate
+      - name: varlog
+        hostPath:
+          path: /var/log
+      - name: dockercontainers
+        hostPath:
+          path: /var/lib/docker/containers
+      - name: tmp
+        emptyDir: {}

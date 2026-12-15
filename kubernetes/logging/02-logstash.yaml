@@ -4,66 +4,38 @@ metadata:
   name: logstash-pipeline
   namespace: logging
 data:
-  logstash.conf: |
-    input {
-      beats { port => 5044 }
-    }
-
-    filter {
-      # ---------- 1. Which service wrote the line? (Kubernetes label "app") ----------
-      if [kubernetes][labels][app] {
-        mutate { add_field => { "service" => "%{[kubernetes][labels][app]}" } }
-      } else if [kubernetes][container][name] {
-        mutate { add_field => { "service" => "%{[kubernetes][container][name]}" } }
-      }
-
-      # ---------- 2. Future-proofing: JSON logs (added in a later PR) ----------
-      if [message] =~ /^\s*\{/ {
-        json { source => "message" target => "app" skip_on_invalid_json => true }
-      }
-
-      # ---------- 3. Spring Boot services (api, matching-worker) ----------
-      if [service] in ["api", "matching-worker"] {
-        grok {
-          match => { "message" => "(?m)%{TIMESTAMP_ISO8601:log_time}\s+%{LOGLEVEL:level}\s+%{NUMBER:pid}\s+---\s+(?:\[%{DATA:app_name}\]\s+)?\[\s*%{DATA:thread}\]\s+%{NOTSPACE:logger}\s+:\s+%{GREEDYDATA:log_message}" }
-          tag_on_failure => ["_spring_parse_failure"]
-        }
-        if "_spring_parse_failure" not in [tags] {
-          date { match => ["log_time", "ISO8601"] target => "@timestamp" }
-          mutate { uppercase => ["level"] add_field => { "log_type" => "app" } }
-        }
-      }
-
-      # ---------- 4. nginx in the frontend pod (access + error logs) ----------
-      if [service] == "frontend" {
-        grok {
-          match => { "message" => [
-            '%{IPORHOST:client_ip} - %{DATA:auth_user} \[%{HTTPDATE:nginx_time}\] "%{WORD:http_method} %{NOTSPACE:http_path} HTTP/%{NUMBER:http_version}" %{NUMBER:http_status:int} %{NUMBER:bytes:int} "%{DATA:referrer}" "%{DATA:user_agent}"(?: "%{DATA:x_forwarded_for}")?',
-            '(?<log_time>\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}) \[%{LOGLEVEL:level}\] %{GREEDYDATA:log_message}'
-          ] }
-          tag_on_failure => ["_nginx_parse_failure"]
-        }
-        if [nginx_time] {
-          date { match => ["nginx_time", "dd/MMM/yyyy:HH:mm:ss Z"] target => "@timestamp" }
-          mutate { add_field => { "log_type" => "access" } }
-          if [http_status] >= 500 { mutate { add_field => { "level" => "ERROR" } } }
-          else if [http_status] >= 400 { mutate { add_field => { "level" => "WARN" } } }
-          else { mutate { add_field => { "level" => "INFO" } } }
-        }
-      }
-
-      # ---------- 5. Tidy up ----------
-      mutate { remove_field => ["agent", "ecs", "input"] }
-    }
-
-    output {
-      elasticsearch {
-        hosts => ["http://elasticsearch.logging.svc:9200"]
-        index => "emergency-logs-%{+YYYY.MM.dd}"
-        data_stream => "false"
-        ilm_enabled => false
-      }
-    }
+  logstash.conf: "input {\n  beats { port => 5044 }\n}\n\nfilter {\n  # ----------\
+    \ 1. Which service wrote the line? (Kubernetes label \"app\") ----------\n  if\
+    \ [kubernetes][labels][app] {\n    mutate { add_field => { \"service\" => \"%{[kubernetes][labels][app]}\"\
+    \ } }\n  } else if [kubernetes][container][name] {\n    mutate { add_field =>\
+    \ { \"service\" => \"%{[kubernetes][container][name]}\" } }\n  }\n\n  # ----------\
+    \ 2. Future-proofing: JSON logs (added in a later PR) ----------\n  if [message]\
+    \ =~ /^\\s*\\{/ {\n    json { source => \"message\" target => \"app\" skip_on_invalid_json\
+    \ => true }\n  }\n\n  # ---------- 3. Spring Boot services (api, matching-worker)\
+    \ ----------\n  if [service] in [\"api\", \"matching-worker\"] {\n    grok {\n\
+    \      match => { \"message\" => \"(?m)%{TIMESTAMP_ISO8601:log_time}\\s+%{LOGLEVEL:level}\\\
+    s+%{NUMBER:pid}\\s+---\\s+(?:\\[%{DATA:app_name}\\]\\s+)?\\[\\s*%{DATA:thread}\\\
+    ]\\s+%{NOTSPACE:logger}\\s+:\\s+%{GREEDYDATA:log_message}\" }\n      tag_on_failure\
+    \ => [\"_spring_parse_failure\"]\n    }\n    if \"_spring_parse_failure\" not\
+    \ in [tags] {\n      date { match => [\"log_time\", \"ISO8601\"] target => \"\
+    @timestamp\" }\n      mutate { uppercase => [\"level\"] add_field => { \"log_type\"\
+    \ => \"app\" } }\n    }\n  }\n\n  # ---------- 4. nginx in the frontend pod (access\
+    \ + error logs) ----------\n  if [service] == \"frontend\" {\n    grok {\n   \
+    \   match => { \"message\" => [\n        '%{IPORHOST:client_ip} - %{DATA:auth_user}\
+    \ \\[%{HTTPDATE:nginx_time}\\] \"%{WORD:http_method} %{NOTSPACE:http_path} HTTP/%{NUMBER:http_version}\"\
+    \ %{NUMBER:http_status:int} %{NUMBER:bytes:int} \"%{DATA:referrer}\" \"%{DATA:user_agent}\"\
+    (?: \"%{DATA:x_forwarded_for}\")?',\n        '(?<log_time>\\d{4}/\\d{2}/\\d{2}\
+    \ \\d{2}:\\d{2}:\\d{2}) \\[%{LOGLEVEL:level}\\] %{GREEDYDATA:log_message}'\n \
+    \     ] }\n      tag_on_failure => [\"_nginx_parse_failure\"]\n    }\n    if [nginx_time]\
+    \ {\n      date { match => [\"nginx_time\", \"dd/MMM/yyyy:HH:mm:ss Z\"] target\
+    \ => \"@timestamp\" }\n      mutate { add_field => { \"log_type\" => \"access\"\
+    \ } }\n      if [http_status] >= 500 { mutate { add_field => { \"level\" => \"\
+    ERROR\" } } }\n      else if [http_status] >= 400 { mutate { add_field => { \"\
+    level\" => \"WARN\" } } }\n      else { mutate { add_field => { \"level\" => \"\
+    INFO\" } } }\n    }\n  }\n\n  # ---------- 5. Tidy up ----------\n  mutate { remove_field\
+    \ => [\"agent\", \"ecs\", \"input\"] }\n}\n\noutput {\n  elasticsearch {\n   \
+    \ hosts => [\"http://elasticsearch.logging.svc:9200\"]\n    index => \"emergency-logs-%{+YYYY.MM.dd}\"\
+    \n    data_stream => \"false\"\n    ilm_enabled => false\n  }\n}\n"
 ---
 apiVersion: v1
 kind: Service
@@ -74,9 +46,9 @@ spec:
   selector:
     app: logstash
   ports:
-    - name: beats
-      port: 5044
-      targetPort: 5044
+  - name: beats
+    port: 5044
+    targetPort: 5044
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -94,30 +66,42 @@ spec:
         app: logstash
     spec:
       containers:
-        - name: logstash
-          image: docker.elastic.co/logstash/logstash:8.13.4
-          ports:
-            - containerPort: 5044
-          env:
-            - { name: LS_JAVA_OPTS, value: "-Xms256m -Xmx512m" }
-            - { name: XPACK_MONITORING_ENABLED, value: "false" }
-          resources:
-            requests:
-              cpu: 200m
-              memory: 768Mi
-            limits:
-              cpu: "1"
-              memory: 1Gi
-          readinessProbe:
-            tcpSocket:
-              port: 5044
-            initialDelaySeconds: 30
-            periodSeconds: 10
-          volumeMounts:
-            - name: pipeline
-              mountPath: /usr/share/logstash/pipeline
-              readOnly: true
-      volumes:
+      - name: logstash
+        image: docker.elastic.co/logstash/logstash:8.13.4
+        ports:
+        - containerPort: 5044
+        env:
+        - name: LS_JAVA_OPTS
+          value: -Xms256m -Xmx512m
+        - name: XPACK_MONITORING_ENABLED
+          value: 'false'
+        resources:
+          requests:
+            cpu: 200m
+            memory: 768Mi
+          limits:
+            cpu: '1'
+            memory: 1Gi
+        readinessProbe:
+          tcpSocket:
+            port: 5044
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        volumeMounts:
         - name: pipeline
-          configMap:
-            name: logstash-pipeline
+          mountPath: /usr/share/logstash/pipeline
+          readOnly: true
+        - name: tmp
+          mountPath: /tmp
+        - name: logstash-data
+          mountPath: /usr/share/logstash/data
+        securityContext:
+          readOnlyRootFilesystem: true
+      volumes:
+      - name: pipeline
+        configMap:
+          name: logstash-pipeline
+      - name: tmp
+        emptyDir: {}
+      - name: logstash-data
+        emptyDir: {}
