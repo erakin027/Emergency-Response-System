@@ -29,3 +29,17 @@ patches:
           rollingUpdate:
             maxUnavailable: 0
             maxSurge: 1
+  # CPU-based HPA requires a CPU request on the frontend container.
+  - target:
+      kind: Deployment
+      name: frontend
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests:
+            cpu: 50m
+            memory: 32Mi
+          limits:
+            cpu: 200m
+            memory: 128Mi

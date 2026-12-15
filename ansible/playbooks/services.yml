@@ -1,0 +1,8 @@
+---
+# Human-run platform step: requires Service write permissions, not Jenkins credentials.
+# Apply only after reviewing routing and making sure the matching workload is available.
+- name: Configure administrator-managed application Services
+  hosts: localhost
+  gather_facts: false
+  roles:
+    - app_services

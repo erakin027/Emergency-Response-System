@@ -1,0 +1,4 @@
+---
+app_service_manifests:
+  - 04-backend.yaml
+  - 05-frontend.yaml

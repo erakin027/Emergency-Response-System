@@ -1,0 +1,30 @@
+# Defaults are applied at admission to new containers; existing pods are unchanged.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: emergency-defaults
+  namespace: emergency
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 50m
+        memory: 128Mi
+      default:
+        cpu: "1"
+        memory: 1Gi
+---
+# These are namespace admission ceilings, not a reservation of node capacity.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: emergency-quota
+  namespace: emergency
+spec:
+  hard:
+    requests.cpu: "8"
+    requests.memory: 10Gi
+    limits.cpu: "20"
+    limits.memory: 24Gi
+    pods: "60"
+    persistentvolumeclaims: "15"
