@@ -55,6 +55,8 @@ pipeline {
   }
 
   environment {
+    LANG = 'C.UTF-8'
+    LC_ALL = 'C.UTF-8'
     DOCKERHUB      = credentials('dockerhub-creds')   // -> DOCKERHUB_USR / DOCKERHUB_PSW
     SONAR_HOST_URL = 'http://localhost:9000'
     NOTIFY_EMAIL   = 'abhijitdibbidi027@gmail.com'
