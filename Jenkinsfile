@@ -236,14 +236,19 @@ pipeline {
             sh """
               NODE_IP=\$(kubectl get nodes -o jsonpath='{.items[0].status.addresses[?(@.type=="InternalIP")].address}')
               mkdir -p zap && chmod 777 zap
-              docker run --rm --network host -v "\$WORKSPACE/zap:/zap/wrk:rw" ${ZAP_IMAGE} \\
-                zap-baseline.py -t "http://\$NODE_IP:30080" -r zap-baseline.html
+
+              docker run --rm --network host \
+                -v "\$WORKSPACE/zap:/zap/wrk:rw" ${ZAP_IMAGE} \
+                zap-baseline.py \
+                -t "http://\$NODE_IP:30080" \
+                -r zap-baseline.html \
+                -I
             """
           }
         }
       }
     }
-  }
+  } 
 
   post {
     always {
