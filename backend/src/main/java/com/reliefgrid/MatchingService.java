@@ -3,15 +3,21 @@ package com.reliefgrid;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 @Service
 public class MatchingService {
+  private static final Logger log = LoggerFactory.getLogger(MatchingService.class);
   private final StorageCoordinator storage;
   private final AppProperties properties;
 
@@ -113,7 +119,7 @@ public class MatchingService {
       if (finalized == null) {
         Map<String, Object> current = storage.get(requestId, "requests");
 
-        if (isMatchedTo(current, resourceId)) {
+        if (isMatchedTo(current, resourceId, attemptId)) {
           storage.finishReservation(resourceId, requestId, attemptId);
           return result(
               requestId,
@@ -162,7 +168,7 @@ public class MatchingService {
       RuntimeException failure) {
     try {
       Map<String, Object> current = storage.get(requestId, "requests");
-      if (isMatchedTo(current, resourceId)) {
+      if (isMatchedTo(current, resourceId, attemptId)) {
         return current;
       }
 
@@ -193,10 +199,37 @@ public class MatchingService {
     }
   }
 
-  private boolean isMatchedTo(Map<String, Object> request, String resourceId) {
+  private boolean isMatchedTo(Map<String, Object> request, String resourceId, String attemptId) {
     return request != null
-        && "MATCHED".equals(request.get("status"))
-        && resourceId.equals(request.get("assigned_resource_id"));
+        && resourceId.equals(request.get("assigned_resource_id"))
+        && (request.get("allocation_attempt_id") == null
+            || attemptId.equals(request.get("allocation_attempt_id")));
+  }
+
+  public void retryPendingRequests() {
+    // A request can arrive while the only suitable resource is temporarily
+    // RESERVED. Retry even if the original availability event was missed.
+    Set<String> availableTypes = storage.list("resources", Map.of("availability_status", "AVAILABLE"))
+        .stream()
+        .filter(resource -> resource.get("available_quantity") instanceof Number quantity
+            && quantity.longValue() > 0)
+        .map(resource -> String.valueOf(resource.get("resource_type")))
+        .collect(Collectors.toSet());
+    if (availableTypes.isEmpty()) {
+      return;
+    }
+    List<Map<String, Object>> pending = new ArrayList<>(storage.list("requests", Map.of("status", "PENDING")));
+    Collections.reverse(pending);
+    for (Map<String, Object> request : pending) {
+      if (availableTypes.contains(request.get("request_type"))) {
+        try {
+          match(request);
+        } catch (RuntimeException error) {
+          log.warn("Pending request {} could not be retried; a later pass will retry",
+              request.get("request_id"), error);
+        }
+      }
+    }
   }
 
   public void recoverStaleAttempts(Duration timeout) {

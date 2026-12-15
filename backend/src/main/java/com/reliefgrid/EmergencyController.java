@@ -186,15 +186,18 @@ public class EmergencyController {
   public Map<String, Object> updateResource(
       @PathVariable String id,
       @Valid @RequestBody StatusUpdate payload) {
-    if (!Set.of("AVAILABLE", "RESERVED", "ASSIGNED", "UNAVAILABLE")
+    if (!Set.of("AVAILABLE", "UNAVAILABLE")
         .contains(payload.status())) {
-      throw new IllegalArgumentException("Invalid resource status");
+      throw new IllegalArgumentException("Resource status must be AVAILABLE or UNAVAILABLE");
     }
 
     Map<String, Object> current = resource(id);
     boolean becomesAvailable = "AVAILABLE".equals(payload.status())
         && !"AVAILABLE".equals(current.get("availability_status"));
     Map<String, Object> updated = storage.updateStatus(id, "resources", payload.status());
+    if (updated == null) {
+      throw new NotFound("Resource not found");
+    }
     if (becomesAvailable) {
       events.resourceAvailable(id);
     }

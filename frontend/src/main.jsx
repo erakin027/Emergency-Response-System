@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import axios from "axios";
 import "./styles.css";
@@ -36,7 +36,7 @@ function App() {
   const [tab, setTab] = useState("overview");
   const [notice, setNotice] = useState("");
 
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
     const [statsResult, requestsResult, resourcesResult] = await Promise.all([
       api.get("/stats"),
       api.get("/requests"),
@@ -45,13 +45,19 @@ function App() {
     setStats(statsResult.data);
     setRequests(requestsResult.data);
     setResources(resourcesResult.data);
-  };
+  }, []);
 
   useEffect(() => {
     refresh().catch(() =>
       setNotice("API is offline. Start the backend service to connect."),
     );
-  }, []);
+    const timer = setInterval(() => {
+      refresh().catch(() =>
+        setNotice("Automatic refresh failed. Use Refresh data to try again."),
+      );
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [refresh]);
 
   const submit = async (event, endpoint) => {
     event.preventDefault();
@@ -128,7 +134,10 @@ function App() {
                     : "Distributed storage"}
             </h1>
           </div>
-          <button className="refresh" onClick={() => refresh()}>
+          <button
+            className="refresh"
+            onClick={() => refresh().catch((error) => setNotice(apiErrorMessage(error)))}
+          >
             Refresh data
           </button>
         </header>
@@ -158,7 +167,7 @@ function Overview({ stats, requests, resources }) {
           ["Pending", statuses.PENDING || 0, "pending"],
           ["Matched", statuses.MATCHED || 0, "matched"],
           [
-            "Available resources",
+            "Available sources",
             stats?.resources_by_status?.AVAILABLE || 0,
             "available",
           ],
@@ -187,6 +196,7 @@ function Overview({ stats, requests, resources }) {
                   <th>Need</th>
                   <th>Location</th>
                   <th>Status</th>
+                  <th>Matched resource</th>
                 </tr>
               </thead>
               <tbody>
@@ -205,6 +215,10 @@ function Overview({ stats, requests, resources }) {
                     <td>{item.location}</td>
                     <td>
                       <Badge>{item.status}</Badge>
+                    </td>
+                    <td>
+                      {item.assigned_resource_id ||
+                        (item.status === "CANCELLED" ? "—" : "Awaiting match")}
                     </td>
                   </tr>
                 ))}
@@ -226,7 +240,13 @@ function Overview({ stats, requests, resources }) {
             <b>{resources.length}</b>
             <span>registered sources</span>
           </div>
-          {["AVAILABLE", "ASSIGNED", "UNAVAILABLE"].map((status) => (
+          {[
+            "AVAILABLE",
+            "RESERVED",
+            "UNAVAILABLE",
+            ...(resources.some((resource) => resource.availability_status === "ASSIGNED")
+              ? ["ASSIGNED"] : []),
+          ].map((status) => (
             <div className="bar-row" key={status}>
               <span>{status}</span>
               <div>
@@ -251,6 +271,10 @@ function Overview({ stats, requests, resources }) {
           <div>
             <p className="eyebrow">Supply network</p>
             <h2>Posted resources</h2>
+            <p className="inventory-note">
+              Remaining stock can serve multiple requests. Held units are excluded;
+              zero stock becomes unavailable after matching completes.
+            </p>
           </div>
           <span className="live-dot">● Live</span>
         </div>
@@ -261,7 +285,7 @@ function Overview({ stats, requests, resources }) {
                 <th>Resource</th>
                 <th>Provider</th>
                 <th>Type</th>
-                <th>Available quantity</th>
+                <th>Remaining quantity</th>
                 <th>Location</th>
                 <th>Contact</th>
                 <th>Status</th>
@@ -283,6 +307,10 @@ function Overview({ stats, requests, resources }) {
                   <td>{item.resource_type}</td>
                   <td>
                     <strong>{item.available_quantity}</strong>
+                    {item.availability_status === "RESERVED" && (
+                      <small>{item.reserved_quantity || 0} held while matching</small>
+                    )}
+                    {Number(item.available_quantity) === 0 && <small>Out of stock</small>}
                   </td>
                   <td>{item.location}</td>
                   <td>{item.contact_information}</td>
@@ -381,7 +409,7 @@ function EntryForm({ endpoint, resource, onSubmit }) {
       </div>
       <div className="two-col">
         <label>
-          {resource ? "Available quantity" : "Quantity"}
+          {resource ? "Initial stock quantity" : "Quantity needed"}
           <input
             name={resource ? "available_quantity" : "quantity"}
             type="number"

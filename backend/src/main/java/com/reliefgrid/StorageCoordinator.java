@@ -189,13 +189,17 @@ public class StorageCoordinator {
       String requestId,
       String attemptId,
       int quantity) {
+    if (quantity < 1) {
+      throw new IllegalArgumentException("Reservation quantity must be positive");
+    }
     Bson query = Filters.and(
         Filters.eq("_id", resourceId),
         Filters.eq("availability_status", "AVAILABLE"),
+        Filters.eq("match_attempt_id", null),
         Filters.gte("available_quantity", quantity));
 
     Bson update = Updates.combine(
-        Updates.set("availability_status", "ASSIGNED"),
+        Updates.set("availability_status", "RESERVED"),
         Updates.set("assigned_request_id", requestId),
         Updates.set("match_attempt_id", attemptId),
         Updates.set("reserved_quantity", quantity),
@@ -220,6 +224,7 @@ public class StorageCoordinator {
     Bson update = Updates.combine(
         Updates.set("status", "MATCHED"),
         Updates.set("assigned_resource_id", resourceId),
+        Updates.set("allocation_attempt_id", attemptId),
         Updates.set("updated_at", Instant.now().toString()),
         Updates.unset("match_attempt_id"),
         Updates.unset("match_attempt_started_at"));
@@ -270,7 +275,8 @@ public class StorageCoordinator {
     Bson query = Filters.and(
         Filters.eq("_id", resourceId),
         Filters.eq("assigned_request_id", requestId),
-        Filters.eq("match_attempt_id", attemptId));
+        Filters.eq("match_attempt_id", attemptId),
+        Filters.eq("reserved_quantity", quantity));
 
     Bson update = Updates.combine(
         Updates.set("availability_status", "AVAILABLE"),
@@ -292,10 +298,16 @@ public class StorageCoordinator {
         Filters.eq("assigned_request_id", requestId),
         Filters.eq("match_attempt_id", attemptId));
 
-    Bson update = Updates.combine(
-        Updates.unset("match_attempt_id"),
-        Updates.unset("reserved_quantity"),
-        Updates.set("updated_at", Instant.now().toString()));
+    // Compute availability in MongoDB from the remaining quantity while clearing
+    // this attempt's lock. The update is atomic and safe to repeat after a crash.
+    List<Bson> update = List.of(
+        new Document("$set", new Document("availability_status",
+            new Document("$cond", List.of(
+                new Document("$gt", List.of("$available_quantity", 0)),
+                "AVAILABLE", "UNAVAILABLE")))
+            .append("updated_at", Instant.now().toString())),
+        new Document("$unset", List.of(
+            "assigned_request_id", "match_attempt_id", "reserved_quantity")));
 
     collection(resourceId, "resources").updateOne(query, update);
   }
@@ -336,8 +348,9 @@ public class StorageCoordinator {
         Map<String, Object> request = get(requestId, "requests");
 
         if (request != null
-            && "MATCHED".equals(request.get("status"))
-            && resourceId.equals(request.get("assigned_resource_id"))) {
+            && resourceId.equals(request.get("assigned_resource_id"))
+            && (request.get("allocation_attempt_id") == null
+                || attemptId.equals(request.get("allocation_attempt_id")))) {
           finishReservation(resourceId, requestId, attemptId);
         } else if (request == null
             || !"PROCESSING".equals(request.get("status"))
@@ -352,14 +365,31 @@ public class StorageCoordinator {
       String id,
       String kind,
       String status) {
-    Map<String, Object> item = get(id, kind);
-    if (item == null) {
-      return null;
+    Bson query = Filters.eq("_id", id);
+    String field = "status";
+    if ("resources".equals(kind)) {
+      if (!List.of("AVAILABLE", "UNAVAILABLE").contains(status)) {
+        throw new IllegalArgumentException("Resources may be set to AVAILABLE or UNAVAILABLE only");
+      }
+      query = Filters.and(query, Filters.eq("match_attempt_id", null));
+      if ("AVAILABLE".equals(status)) {
+        query = Filters.and(query, Filters.gt("available_quantity", 0));
+      }
+      field = "availability_status";
     }
 
-    item.put(kind.equals("requests") ? "status" : "availability_status", status);
-    item.put("updated_at", Instant.now().toString());
-    return put(id, kind, item);
+    // Never replace the full document: that could overwrite a concurrent match
+    // or quantity deduction with the stale values read by a status update.
+    Map<String, Object> updated = map(collection(id, kind).findOneAndUpdate(
+        query,
+        Updates.combine(Updates.set(field, status),
+            Updates.set("updated_at", Instant.now().toString())),
+        new FindOneAndUpdateOptions().returnDocument(ReturnDocument.AFTER)));
+    if (updated == null && "resources".equals(kind) && get(id, kind) != null) {
+      throw new Conflict(
+          "Resource is being matched or has no stock; refresh before changing availability");
+    }
+    return updated;
   }
 
   public Map<String, Object> stats() {
