@@ -1,0 +1,14 @@
+---
+- name: Apply application Services using administrator credentials
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - apply
+      - -f
+      - '-'
+    stdin: "{{ lookup('ansible.builtin.template', 'service-manifest.yaml.j2') }}"
+  vars:
+    source_manifest: "{{ repo_root }}/kubernetes/{{ item }}"
+  loop: "{{ app_service_manifests }}"
+  register: app_services_apply
+  changed_when: "'created' in app_services_apply.stdout or 'configured' in app_services_apply.stdout"

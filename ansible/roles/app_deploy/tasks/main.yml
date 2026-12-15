@@ -7,6 +7,63 @@
     fail_msg: "Pass -e dockerhub_user=<name> -e image_tag=<tag>  (or export DOCKERHUB_USER)"
     quiet: true
 
+- name: Initialize the application resource list
+  ansible.builtin.set_fact:
+    app_deploy_resources: []
+
+- name: Read the application resources from the source manifests
+  ansible.builtin.set_fact:
+    app_deploy_resources: >-
+      {{ app_deploy_resources +
+         (lookup('ansible.builtin.file', repo_root ~ '/kubernetes/' ~ item)
+          | from_yaml_all | reject('equalto', none) | list) }}
+  loop: "{{ k8s_app_manifests }}"
+
+- name: Reject unexpected application resource types
+  ansible.builtin.assert:
+    that:
+      - app_deploy_resources | map(attribute='kind') | difference(['Deployment', 'Service', 'HorizontalPodAutoscaler']) | length == 0
+    fail_msg: "Application manifests may contain only Deployments, Services and HPAs. Manage platform resources separately."
+    quiet: true
+
+- name: Check that administrator-managed Services exist
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - -n
+      - "{{ k8s_namespace }}"
+      - get
+      - service
+      - "{{ item.metadata.name }}"
+      - -o
+      - json
+  loop: "{{ app_deploy_resources | selectattr('kind', 'equalto', 'Service') | list }}"
+  loop_control:
+    label: "{{ item.metadata.name }}"
+  register: app_deploy_service_checks
+  changed_when: false
+
+- name: Check Service routing before changing any workloads
+  vars:
+    actual_service: "{{ item.stdout | from_json }}"
+    expected_service: "{{ item.item }}"
+  ansible.builtin.assert:
+    that:
+      - actual_service.spec.selector == expected_service.spec.selector
+      - actual_service.spec.type == (expected_service.spec.type | default('ClusterIP'))
+      - (actual_service.spec.ports | map(attribute='port') | list) == (expected_service.spec.ports | map(attribute='port') | list)
+      - (actual_service.spec.ports | map(attribute='targetPort') | list) == (expected_service.spec.ports | map(attribute='targetPort') | list)
+      - (actual_service.spec.ports | map(attribute='protocol', default='TCP') | list) == (expected_service.spec.ports | map(attribute='protocol', default='TCP') | list)
+      - (actual_service.spec.ports | map(attribute='nodePort', default=0) | list) == (expected_service.spec.ports | map(attribute='nodePort', default=0) | list)
+    fail_msg: >-
+      Service {{ expected_service.metadata.name }} does not match the checked-in routing.
+      An administrator must reconcile Services and compatible workloads before deployment.
+      See docs/devops-architecture.md. Jenkins deliberately cannot modify Services.
+    quiet: true
+  loop: "{{ app_deploy_service_checks.results }}"
+  loop_control:
+    label: "{{ item.item.metadata.name }}"
+
 - name: Start from an empty overlay folder
   ansible.builtin.file:
     path: "{{ overlay_dir }}"
@@ -16,12 +73,13 @@
     - absent
     - directory
 
-- name: Copy the application manifests into the overlay
-  ansible.builtin.copy:
-    src: "{{ repo_root }}/kubernetes/{{ item }}"
+- name: Render only workloads and HPAs into the Jenkins overlay
+  ansible.builtin.template:
+    src: workload-manifest.yaml.j2
     dest: "{{ overlay_dir }}/{{ item }}"
     mode: "0644"
-    remote_src: true
+  vars:
+    source_manifest: "{{ repo_root }}/kubernetes/{{ item }}"
   loop: "{{ k8s_app_manifests }}"
 
 - name: Generate kustomization.yaml (image names + tags + rollout strategy)

@@ -1,6 +1,7 @@
 ---
 # Continuous-deployment playbook. Jenkins runs this after every successful build:
 #   ansible-playbook playbooks/deploy.yml -e dockerhub_user=<you> -e image_tag=<tag>
+# Services must already match the source manifests; administrators use services.yml.
 - name: Deploy the application images to Kubernetes
   hosts: localhost
   gather_facts: false

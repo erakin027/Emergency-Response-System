@@ -41,6 +41,32 @@ prevent an HPA-requested pod from starting.
 
 ## Jenkins permissions
 
+Jenkins' overlay contains only Deployments and HPAs. Services remain read-only
+under the restricted RBAC. Before applying workloads, `deploy.yml` checks that
+existing Services match the checked-in selectors, type and port configuration.
+A missing or mismatched Service stops deployment before workloads are changed.
+
+Administrators manage Services from the same source manifests using:
+
+```bash
+cd ansible
+ansible-playbook playbooks/services.yml
+```
+
+This playbook changes Services only, not images or Deployments. Run it using
+administrator credentials on the target cluster. For an existing environment,
+review routing changes first: switching targetPort from 80 to 8080 while the old
+frontend still listens on 80 interrupts access. Coordinate the image/workload
+and routing migration before replacing Jenkins credentials. Do not run this as
+an automatic fix for a preflight failure. The original manifests retain their
+Services, so the local setup script can still manage them.
+
+On the laptop running Jenkins, apply the RBAC and generate its kubeconfig for
+that laptop's deployment cluster. Keep the existing credential ID; the
+Jenkinsfile does not need changing for this separation. Run permission checks
+and a Jenkins deployment to verify the integration. Scanner findings from Stage
+8 require separate investigation; these changes do not suppress scanners.
+
 Run `ansible-playbook playbooks/hardening.yml` from `ansible/` with administrator
 credentials. Run `bash scripts/make-deployer-kubeconfig.sh` from the repository
 root and upload the generated file to Jenkins' existing Secret file credential

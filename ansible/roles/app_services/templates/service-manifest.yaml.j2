@@ -1,0 +1,6 @@
+{% for resource in lookup('ansible.builtin.file', source_manifest) | from_yaml_all | reject('equalto', none) %}
+{% if resource.kind == 'Service' %}
+---
+{{ resource | to_nice_yaml(indent=2, sort_keys=false) }}
+{% endif %}
+{% endfor %}
