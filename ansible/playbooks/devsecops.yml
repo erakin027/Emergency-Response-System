@@ -1,0 +1,11 @@
+---
+# Starts SonarQube (+ its PostgreSQL) in Docker on this machine, bound to localhost:9000.
+#   cd ansible
+#   set -a; source ../.env; set +a
+#   ansible-playbook playbooks/devsecops.yml --ask-become-pass
+- name: Deploy SonarQube
+  hosts: localhost
+  gather_facts: false
+  become: true
+  roles:
+    - sonarqube

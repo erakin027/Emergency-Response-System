@@ -1,0 +1,4 @@
+---
+sonar_dir: /opt/sonarqube
+sonar_image: sonarqube:10.6-community
+sonar_port: 9000
