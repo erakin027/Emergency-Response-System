@@ -9,6 +9,8 @@ import org.springframework.web.bind.annotation.*;
 public class ApiExceptionHandler {
   @ExceptionHandler(NotFound.class)
   ResponseEntity<Map<String,String>> notFound(NotFound error) { return ResponseEntity.status(404).body(Map.of("detail", error.getMessage())); }
+  @ExceptionHandler(Conflict.class)
+  ResponseEntity<Map<String,String>> conflict(Conflict error) { return ResponseEntity.status(409).body(Map.of("detail", error.getMessage())); }
   @ExceptionHandler(MethodArgumentNotValidException.class)
   ResponseEntity<Map<String,Object>> validation(MethodArgumentNotValidException error) {
     List<Map<String,Object>> details = error.getBindingResult().getFieldErrors().stream().map(field -> {
@@ -24,3 +26,4 @@ public class ApiExceptionHandler {
   ResponseEntity<Map<String,String>> badRequest(IllegalArgumentException error) { return ResponseEntity.badRequest().body(Map.of("detail", error.getMessage())); }
 }
 class NotFound extends RuntimeException { NotFound(String message) { super(message); } }
+class Conflict extends RuntimeException { Conflict(String message) { super(message); } }

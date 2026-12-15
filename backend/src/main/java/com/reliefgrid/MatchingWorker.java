@@ -97,6 +97,7 @@ public class MatchingWorker {
   public void recoverStaleMatchingAttempts() {
     try {
       matching.recoverStaleAttempts(Duration.ofSeconds(recoveryTimeoutSeconds));
+      matching.retryPendingRequests();
     } catch (RuntimeException error) {
       log.warn("Matching saga recovery pass failed; it will retry on the next scheduled pass", error);
     }

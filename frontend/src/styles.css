@@ -191,6 +191,14 @@ h1 {
 .panel h2 {
   font-size: 18px;
 }
+.resource-inventory {
+  margin-top: 20px;
+}
+.inventory-note {
+  color: #6b7e7b;
+  font-size: 12px;
+  margin: 8px 0 0;
+}
 .live-dot {
   font-size: 11px;
   color: #4f9b72;
