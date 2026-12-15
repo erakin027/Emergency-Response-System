@@ -1,10 +1,15 @@
-# Least privilege for the CI/CD robot: Jenkins may only touch Deployments, Services and HPAs
-# inside the "emergency" namespace (and read node IPs). It is NOT cluster-admin.
+
+# Least privilege for Jenkins CI/CD.
+# Jenkins manages Deployments and HPAs inside the emergency namespace.
+# Services are read-only. Node information is read-only cluster-wide.
+# Jenkins is NOT cluster-admin.
+
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: jenkins-deployer
   namespace: emergency
+
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -12,18 +17,26 @@ metadata:
   name: jenkins-deployer
   namespace: emergency
 rules:
+  # Deployment management
   - apiGroups: ["apps"]
-    resources: ["deployments", "replicasets"]
+    resources: ["deployments"]
     verbs: ["get", "list", "watch", "create", "update", "patch"]
+
+  # Services: read-only to prevent traffic interception
   - apiGroups: [""]
     resources: ["services"]
-    verbs: ["get", "list", "watch", "create", "update", "patch"]
+    verbs: ["get", "list", "watch"]
+
+  # Pods and events: read-only monitoring
   - apiGroups: [""]
     resources: ["pods", "events"]
     verbs: ["get", "list", "watch"]
+
+  # Horizontal Pod Autoscaler management
   - apiGroups: ["autoscaling"]
     resources: ["horizontalpodautoscalers"]
     verbs: ["get", "list", "watch", "create", "update", "patch"]
+
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -38,6 +51,7 @@ roleRef:
   kind: Role
   name: jenkins-deployer
   apiGroup: rbac.authorization.k8s.io
+
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -47,6 +61,7 @@ rules:
   - apiGroups: [""]
     resources: ["nodes"]
     verbs: ["get", "list"]
+
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
