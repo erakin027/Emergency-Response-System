@@ -57,6 +57,7 @@ pipeline {
   environment {
     DOCKERHUB      = credentials('dockerhub-creds')   // -> DOCKERHUB_USR / DOCKERHUB_PSW
     SONAR_HOST_URL = 'http://localhost:9000'
+    NOTIFY_EMAIL   = 'abhijitdibbidi027@gmail.com'
   }
 
   stages {
@@ -248,8 +249,73 @@ pipeline {
       sh 'docker logout || true'
       sh 'docker image prune -f || true'
     }
-    success  { echo "Build OK - tag ${env.IMAGE_TAG} deployed." }
-    unstable { echo 'Build finished but a security scanner reported findings - read the yellow stages.' }
-    failure  { echo 'Build FAILED - open "Console Output" and read the first red error.' }
+
+    success {
+      echo "Build OK - tag ${env.IMAGE_TAG} deployed."
+      emailext(
+        to: "${env.NOTIFY_EMAIL}",
+        subject: "SUCCESS: ${env.JOB_NAME} #${env.BUILD_NUMBER}",
+        body: """
+          Build completed successfully.
+
+          Job: ${env.JOB_NAME}
+          Build: #${env.BUILD_NUMBER}
+          Image tag: ${env.IMAGE_TAG}
+
+          Application deployed successfully.
+          Build URL: ${env.BUILD_URL}
+        """
+      )
+    }
+
+    unstable {
+      echo 'Build finished but a security scanner reported findings - read the yellow stages.'
+      emailext(
+        to: "${env.NOTIFY_EMAIL}",
+        subject: "UNSTABLE: ${env.JOB_NAME} #${env.BUILD_NUMBER}",
+        body: """
+          Build completed, but one or more security scanners reported findings.
+
+          Job: ${env.JOB_NAME}
+          Build: #${env.BUILD_NUMBER}
+          Image tag: ${env.IMAGE_TAG}
+
+          Check the yellow stages and Console Output.
+          Build URL: ${env.BUILD_URL}
+        """
+      )
+    }
+
+    failure {
+      echo 'Build FAILED - open Console Output and read the first red error.'
+      emailext(
+        to: "${env.NOTIFY_EMAIL}",
+        subject: "FAILED: ${env.JOB_NAME} #${env.BUILD_NUMBER}",
+        body: """
+          Build failed.
+
+          Job: ${env.JOB_NAME}
+          Build: #${env.BUILD_NUMBER}
+          Image tag: ${env.IMAGE_TAG}
+
+          Check Console Output for the failure.
+          Build URL: ${env.BUILD_URL}
+        """
+      )
+    }
+
+    aborted {
+      emailext(
+        to: "${env.NOTIFY_EMAIL}",
+        subject: "ABORTED: ${env.JOB_NAME} #${env.BUILD_NUMBER}",
+        body: """
+          Build was aborted.
+
+          Job: ${env.JOB_NAME}
+          Build: #${env.BUILD_NUMBER}
+          Build URL: ${env.BUILD_URL}
+        """
+      )
+    }
   }
 }
