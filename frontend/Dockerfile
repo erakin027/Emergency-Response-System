@@ -11,11 +11,13 @@ RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:stable-alpine
 
-# Temporarily become root to update Alpine packages
 USER root
-RUN apk upgrade --no-cache
 
-# Return to non-root user for runtime
+RUN apk update && \
+    apk upgrade --no-cache && \
+    apk add --no-cache 'nginx>=1.30.7-r0' && \
+    apk info -v nginx
+
 USER nginx
 
 COPY --from=build /app/dist /usr/share/nginx/html
