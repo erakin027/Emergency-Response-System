@@ -5,3 +5,4 @@ k8s_app_manifests:
   - 04-backend.yaml
   - 05-frontend.yaml
   - 06-autoscaling.yaml
+  - 07-hpa-stateless.yaml
