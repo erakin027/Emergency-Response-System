@@ -14,8 +14,12 @@ FROM nginxinc/nginx-unprivileged:stable-alpine
 USER root
 
 RUN apk update && \
-    apk upgrade --no-cache && \
-    apk add --no-cache 'nginx>=1.30.7-r0' && \
+    apk add --no-cache --upgrade \
+        nginx \
+        nginx-module-geoip \
+        nginx-module-image-filter \
+        nginx-module-njs \
+        nginx-module-xslt && \
     apk info -v nginx
 
 USER nginx
